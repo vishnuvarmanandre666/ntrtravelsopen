@@ -87,24 +87,39 @@ export function LaunchExperience() {
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // Ambient royal-blue backdrop matching the artwork edges
-      const bgGrad = ctx.createRadialGradient(
-        vw * 0.5,
-        vh * 0.35,
-        0,
-        vw * 0.5,
-        vh * 0.5,
-        Math.max(vw, vh) * 0.78,
-      );
-      bgGrad.addColorStop(0, "#2d61a6");
-      bgGrad.addColorStop(0.5, "#1e4b8b");
-      bgGrad.addColorStop(1, "#14346d");
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, vw, vh);
-
       const viewAspect = vw / vh;
-      // Edge-to-edge cover on standard landscape viewports; contain on narrow/portrait or ultra-wide
-      const useCover = viewAspect >= 1.25 && viewAspect <= 2.15;
+      // Full-bleed cover across all landscape, desktop, laptop & ultrawide screens (zero sidebars)
+      const useCover = viewAspect >= 1.12 && viewAspect <= 2.9;
+
+      if (!useCover) {
+        // On tall portrait mobile or extreme ultra-wide, paint a soft full-bleed blurred copy behind
+        // so there are never flat solid bars around the hero artwork
+        const bgScale = Math.max(vw / framesMeta.sourceWidth, vh / framesMeta.sourceHeight) * 1.06;
+        const bw = framesMeta.sourceWidth * bgScale;
+        const bh = framesMeta.sourceHeight * bgScale;
+        const bx = (vw - bw) / 2;
+        const by = (vh - bh) / 2;
+        ctx.save();
+        ctx.filter = "blur(28px) brightness(0.8)";
+        ctx.drawImage(targetImg, bx, by, bw, bh);
+        ctx.restore();
+      } else {
+        // Ambient royal-blue fallback
+        const bgGrad = ctx.createRadialGradient(
+          vw * 0.5,
+          vh * 0.35,
+          0,
+          vw * 0.5,
+          vh * 0.5,
+          Math.max(vw, vh) * 0.78,
+        );
+        bgGrad.addColorStop(0, "#2d61a6");
+        bgGrad.addColorStop(0.5, "#1e4b8b");
+        bgGrad.addColorStop(1, "#14346d");
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, vw, vh);
+      }
+
       const scale = useCover
         ? Math.max(vw / framesMeta.sourceWidth, vh / framesMeta.sourceHeight)
         : Math.min(vw / framesMeta.sourceWidth, vh / framesMeta.sourceHeight);
@@ -112,7 +127,12 @@ export function LaunchExperience() {
       const dw = framesMeta.sourceWidth * scale;
       const dh = framesMeta.sourceHeight * scale;
       const dx = (vw - dw) / 2;
-      const dy = (vh - dh) / 2;
+
+      // On wider landscape screens, bias slightly downward so empty top sky trims before the skyline
+      // (measured logo airplane top is y=226px, keeping generous headroom while framing all monuments)
+      const focalY = viewAspect > 1.85 ? 0.54 : 0.5;
+      const idealDy = vh * 0.5 - dh * focalY;
+      const dy = useCover ? Math.min(0, Math.max(vh - dh, idealDy)) : (vh - dh) / 2;
 
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
@@ -295,7 +315,7 @@ export function LaunchExperience() {
   }, [drawRect]);
 
   return (
-    <main className="relative h-screen w-full overflow-hidden royal-ambient-bg">
+    <main className="relative h-[100dvh] w-full overflow-hidden royal-ambient-bg">
       <canvas
         ref={canvasRef}
         aria-label={`${LAUNCH_CONFIG.brandName} launch ceremony animation`}
