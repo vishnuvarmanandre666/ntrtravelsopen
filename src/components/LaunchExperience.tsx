@@ -21,6 +21,8 @@ function getFrameUrl(frameIndex: number): string {
 
 export function LaunchExperience() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const featherCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const blurCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const framesRef = useRef<(HTMLImageElement | null)[]>(new Array(framesMeta.frameCount).fill(null));
   const lastDrawnFrameRef = useRef<number>(-1);
   const currentFrameFloatRef = useRef<number>(0);
@@ -91,20 +93,15 @@ export function LaunchExperience() {
       // Full-bleed cover across all landscape, desktop, laptop & ultrawide screens (zero sidebars)
       const useCover = viewAspect >= 1.12 && viewAspect <= 2.9;
 
-      if (!useCover) {
-        // On tall portrait mobile or extreme ultra-wide, paint a soft full-bleed blurred copy behind
-        // so there are never flat solid bars around the hero artwork
-        const bgScale = Math.max(vw / framesMeta.sourceWidth, vh / framesMeta.sourceHeight) * 1.06;
-        const bw = framesMeta.sourceWidth * bgScale;
-        const bh = framesMeta.sourceHeight * bgScale;
-        const bx = (vw - bw) / 2;
-        const by = (vh - bh) / 2;
-        ctx.save();
-        ctx.filter = "blur(28px) brightness(0.8)";
-        ctx.drawImage(targetImg, bx, by, bw, bh);
-        ctx.restore();
-      } else {
-        // Ambient royal-blue fallback
+      let dx = 0;
+      let dy = 0;
+      let dw = vw;
+      let dh = vh;
+
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+
+      if (useCover) {
         const bgGrad = ctx.createRadialGradient(
           vw * 0.5,
           vh * 0.35,
@@ -118,25 +115,127 @@ export function LaunchExperience() {
         bgGrad.addColorStop(1, "#14346d");
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, vw, vh);
+
+        const scale = Math.max(vw / framesMeta.sourceWidth, vh / framesMeta.sourceHeight);
+        dw = framesMeta.sourceWidth * scale;
+        dh = framesMeta.sourceHeight * scale;
+        dx = (vw - dw) / 2;
+
+        // On wider landscape screens, bias slightly downward so empty top sky trims before the skyline
+        // (measured logo airplane top is y=226px, keeping generous headroom while framing all monuments)
+        const focalY = viewAspect > 1.85 ? 0.54 : 0.5;
+        const idealDy = vh * 0.5 - dh * focalY;
+        dy = Math.min(0, Math.max(vh - dh, idealDy));
+
+        ctx.drawImage(targetImg, dx, dy, dw, dh);
+      } else {
+        // Portrait mobile / tablet / extreme ultrawide:
+        // 1. Paint a full-bleed live soft-blurred backdrop so animations glow edge-to-edge on ALL browsers
+        //    (downsampling first guarantees silky blur even on iOS Safari where ctx.filter may be unsupported)
+        const bgScale = Math.max(vw / framesMeta.sourceWidth, vh / framesMeta.sourceHeight) * 1.1;
+        const bw = framesMeta.sourceWidth * bgScale;
+        const bh = framesMeta.sourceHeight * bgScale;
+        if (!blurCanvasRef.current) {
+          blurCanvasRef.current = document.createElement("canvas");
+        }
+        const tiny = blurCanvasRef.current;
+        const tinyH = Math.max(24, Math.round(48 * (vh / vw)));
+        if (tiny.width !== 48 || tiny.height !== tinyH) {
+          tiny.width = 48;
+          tiny.height = tinyH;
+        }
+        const tctx = tiny.getContext("2d");
+        if (tctx) {
+          tctx.imageSmoothingEnabled = true;
+          tctx.imageSmoothingQuality = "high";
+          const tScale = Math.max(tiny.width / framesMeta.sourceWidth, tiny.height / framesMeta.sourceHeight) * 1.12;
+          const tw = framesMeta.sourceWidth * tScale;
+          const th = framesMeta.sourceHeight * tScale;
+          tctx.drawImage(targetImg, (tiny.width - tw) / 2, (tiny.height - th) / 2, tw, th);
+          ctx.save();
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "high";
+          ctx.drawImage(tiny, 0, 0, vw, vh);
+          ctx.restore();
+        } else {
+          ctx.save();
+          ctx.filter = "blur(36px) saturate(1.15)";
+          ctx.drawImage(targetImg, (vw - bw) / 2, (vh - bh) / 2, bw, bh);
+          ctx.restore();
+        }
+
+        // Deepen top sky & bottom monument ground smoothly to match the artwork palette
+        const envGrad = ctx.createLinearGradient(0, 0, 0, vh);
+        envGrad.addColorStop(0, "rgba(18, 52, 108, 0.72)");
+        envGrad.addColorStop(0.32, "rgba(22, 68, 134, 0.18)");
+        envGrad.addColorStop(0.68, "rgba(24, 58, 112, 0.16)");
+        envGrad.addColorStop(1, "rgba(12, 30, 66, 0.88)");
+        ctx.fillStyle = envGrad;
+        ctx.fillRect(0, 0, vw, vh);
+
+        // 2. Smart mobile zoom: measured headline/subtitle spans x=374..1542 (1168px).
+        // Using 1280px safe width on phones makes logo/text/button ~50% larger with clean margins!
+        const isPortrait = viewAspect < 1.12;
+        const safeWidth = isPortrait
+          ? Math.min(1920, Math.max(1280, 1280 + Math.max(0, viewAspect - 0.55) * 900))
+          : 1920;
+        const scale = isPortrait
+          ? Math.min(vw / safeWidth, vh / framesMeta.sourceHeight)
+          : Math.min(vw / framesMeta.sourceWidth, vh / framesMeta.sourceHeight);
+
+        dw = framesMeta.sourceWidth * scale;
+        dh = framesMeta.sourceHeight * scale;
+        dx = (vw - dw) / 2;
+        dy = isPortrait ? (vh - dh) * 0.48 : (vh - dh) / 2;
+
+        // 3. Feather the top & bottom edges of the crisp frame into the glowing backdrop
+        // using a reusable offscreen canvas so there are never sharp horizontal seam lines
+        if (!featherCanvasRef.current) {
+          featherCanvasRef.current = document.createElement("canvas");
+        }
+        const fc = featherCanvasRef.current;
+        const fW = Math.max(1, Math.round(Math.min(dw, vw) * dpr));
+        const fH = Math.max(1, Math.round(dh * dpr));
+        if (fc.width !== fW || fc.height !== fH) {
+          fc.width = fW;
+          fc.height = fH;
+        }
+        const fctx = fc.getContext("2d");
+        if (fctx && isPortrait) {
+          fctx.setTransform(1, 0, 0, 1, 0, 0);
+          fctx.clearRect(0, 0, fW, fH);
+          fctx.imageSmoothingEnabled = true;
+          fctx.imageSmoothingQuality = "high";
+          // Draw the visible horizontal slice of the frame
+          const visibleLeft = Math.max(0, dx);
+          const drawOffsetX = dx - visibleLeft;
+          fctx.drawImage(targetImg, drawOffsetX * dpr, 0, dw * dpr, fH);
+
+          // Softly feather top empty sky (0% -> 16%) and bottom edge (93% -> 100%)
+          fctx.globalCompositeOperation = "destination-in";
+          const mask = fctx.createLinearGradient(0, 0, 0, fH);
+          mask.addColorStop(0, "rgba(0,0,0,0)");
+          mask.addColorStop(0.16, "rgba(0,0,0,1)");
+          mask.addColorStop(0.93, "rgba(0,0,0,1)");
+          mask.addColorStop(1, "rgba(0,0,0,0)");
+          fctx.fillStyle = mask;
+          fctx.fillRect(0, 0, fW, fH);
+          fctx.globalCompositeOperation = "source-over";
+
+          ctx.drawImage(fc, visibleLeft, dy, Math.min(dw, vw), dh);
+
+          // Ground the bottom skyline smoothly into dark royal navy
+          const groundY = dy + dh * 0.92;
+          const groundGrad = ctx.createLinearGradient(0, groundY, 0, vh);
+          groundGrad.addColorStop(0, "rgba(16, 39, 82, 0)");
+          groundGrad.addColorStop(0.28, "rgba(16, 39, 82, 0.78)");
+          groundGrad.addColorStop(1, "rgba(10, 26, 56, 0.96)");
+          ctx.fillStyle = groundGrad;
+          ctx.fillRect(0, groundY, vw, vh - groundY);
+        } else {
+          ctx.drawImage(targetImg, dx, dy, dw, dh);
+        }
       }
-
-      const scale = useCover
-        ? Math.max(vw / framesMeta.sourceWidth, vh / framesMeta.sourceHeight)
-        : Math.min(vw / framesMeta.sourceWidth, vh / framesMeta.sourceHeight);
-
-      const dw = framesMeta.sourceWidth * scale;
-      const dh = framesMeta.sourceHeight * scale;
-      const dx = (vw - dw) / 2;
-
-      // On wider landscape screens, bias slightly downward so empty top sky trims before the skyline
-      // (measured logo airplane top is y=226px, keeping generous headroom while framing all monuments)
-      const focalY = viewAspect > 1.85 ? 0.54 : 0.5;
-      const idealDy = vh * 0.5 - dh * focalY;
-      const dy = useCover ? Math.min(0, Math.max(vh - dh, idealDy)) : (vh - dh) / 2;
-
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(targetImg, dx, dy, dw, dh);
 
       lastDrawnFrameRef.current = resolvedIndex;
 
@@ -339,7 +438,7 @@ export function LaunchExperience() {
           onMouseLeave={() => setHoveredButton(false)}
           aria-label="Launch Website"
           style={buttonStyle}
-          className="group absolute z-20 cursor-pointer transition-transform duration-200 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#f5c451]/80 active:scale-[0.97]"
+          className="group absolute z-20 cursor-pointer transition-transform duration-200 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#f5c451]/80 active:scale-[0.97] before:absolute before:-inset-y-2.5 before:-inset-x-1 before:content-['']"
         >
           <span
             className={`pointer-events-none absolute inset-0 rounded-full border-2 border-white/75 launch-pulse-ring ${
