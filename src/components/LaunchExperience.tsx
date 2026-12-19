@@ -20,6 +20,7 @@ function getFrameUrl(frameIndex: number): string {
 
 export function LaunchExperience() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const featherCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const blurCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const framesRef = useRef<(HTMLImageElement | null)[]>(new Array(framesMeta.frameCount).fill(null));
@@ -318,11 +319,16 @@ export function LaunchExperience() {
     return () => window.removeEventListener("resize", handleResize);
   }, [renderFrame]);
 
-  // Cleanup timers and animation frame on unmount
+  // Cleanup timers, audio, and animation frame on unmount
   useEffect(() => {
+    const audio = audioRef.current;
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       if (redirectTimerRef.current) window.clearTimeout(redirectTimerRef.current);
+      if (audio) {
+        audio.pause();
+        audio.currentTime = 0;
+      }
     };
   }, []);
 
@@ -341,6 +347,13 @@ export function LaunchExperience() {
     if (redirectTimerRef.current) {
       window.clearTimeout(redirectTimerRef.current);
       redirectTimerRef.current = null;
+    }
+
+    // Play uploaded launch sound synchronously inside the click gesture
+    const audio = audioRef.current;
+    if (audio) {
+      audio.currentTime = 0;
+      audio.play().catch(() => {});
     }
 
     setPhase("playing");
@@ -432,6 +445,7 @@ export function LaunchExperience() {
 
   return (
     <main className="relative h-[100dvh] w-full overflow-hidden royal-ambient-bg">
+      <audio ref={audioRef} src={LAUNCH_CONFIG.launchSoundUrl} preload="auto" />
       <canvas
         ref={canvasRef}
         aria-label={`${LAUNCH_CONFIG.brandName} launch ceremony animation`}
