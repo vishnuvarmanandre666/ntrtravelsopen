@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import framesMeta from "@/config/frames-meta.json";
 import { LAUNCH_CONFIG } from "@/config/launch";
-import { soundEngine } from "@/lib/sound";
 
 type StagePhase = "idle" | "playing" | "complete";
 
@@ -259,7 +258,6 @@ export function LaunchExperience() {
   // Progressive image preloader: frame 1 first, finale second, then parallel batches
   useEffect(() => {
     mountedRef.current = true;
-    soundEngine.setEnabled(true);
     let loaded = 0;
 
     const loadSingle = (index: number): Promise<void> => {
@@ -325,7 +323,6 @@ export function LaunchExperience() {
     return () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       if (redirectTimerRef.current) window.clearTimeout(redirectTimerRef.current);
-      soundEngine.stopAll();
     };
   }, []);
 
@@ -367,7 +364,6 @@ export function LaunchExperience() {
     const totalMs = LAUNCH_CONFIG.totalLaunchDurationMs;
     const animationMs = Math.max(1000, totalMs - LAUNCH_CONFIG.finaleHoldMs);
     playStartTimeRef.current = performance.now();
-    soundEngine.playCeremony(animationMs);
 
     const tick = (now: number) => {
       const elapsed = now - playStartTimeRef.current;
