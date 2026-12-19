@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+:root {
+  --brand-navy: #14346d;
+  --brand-royal: #1e4b8b;
+  --brand-sky: #2d61a6;
+  --brand-horizon: #4872a6;
+  --brand-gold: #f5c451;
+  --brand-gold-deep: #d49b2a;
+  --brand-crimson: #c41e22;
+  --brand-teal: #3da8a4;
+}
+
+html,
+body {
+  background-color: var(--brand-navy);
+  color: #f8fafc;
+  scroll-behavior: smooth;
+  overflow-x: hidden;
+}
+
+@keyframes pulseRing {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(1.08, 1.32);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.08, 1.32);
+    opacity: 0;
+  }
+}
+
+@keyframes subtleFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes countdownPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  80% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+}
+
+.launch-pulse-ring {
+  animation: pulseRing 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-fade-in-up {
+  animation: fadeInUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-countdown-pop {
+  animation: countdownPop 0.92s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.font-display {
+  font-family: "Outfit", "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+}
+
+.font-sans {
+  font-family: "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+}
+
+.royal-ambient-bg {
+  background: radial-gradient(circle at 50% 35%, #2d61a6 0%, #1e4b8b 45%, #14346d 100%);
+}

@@ -1,0 +1,18 @@
+{
+  "frameCount": 192,
+  "pattern": "/frames/frame-{index}.webp",
+  "padLength": 4,
+  "startIndex": 1,
+  "fps": 24,
+  "sourceWidth": 1920,
+  "sourceHeight": 1080,
+  "sequenceWidth": 1440,
+  "sequenceHeight": 810,
+  "totalBytes": 25502618,
+  "launchButton": {
+    "x": 724,
+    "y": 717,
+    "width": 471,
+    "height": 83
+  }
+}
