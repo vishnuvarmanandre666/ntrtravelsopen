@@ -32,6 +32,8 @@ export function LaunchExperience() {
   const mountedRef = useRef<boolean>(true);
 
   const [phase, setPhase] = useState<StagePhase>("idle");
+  const [secondsLeft, setSecondsLeft] = useState<number>(Math.ceil(LAUNCH_CONFIG.totalLaunchDurationMs / 1000));
+  const [launchProgress, setLaunchProgress] = useState<number>(0);
   const [loadedCount, setLoadedCount] = useState<number>(0);
   const [firstFrameReady, setFirstFrameReady] = useState<boolean>(false);
   const [drawRect, setDrawRect] = useState<DrawRect>({ x: 0, y: 0, width: 1920, height: 1080 });
@@ -345,6 +347,8 @@ export function LaunchExperience() {
     }
 
     setPhase("playing");
+    setSecondsLeft(Math.ceil(LAUNCH_CONFIG.totalLaunchDurationMs / 1000));
+    setLaunchProgress(0);
     currentFrameFloatRef.current = 0;
 
     const prefersReduced =
@@ -353,32 +357,45 @@ export function LaunchExperience() {
     if (prefersReduced) {
       currentFrameFloatRef.current = totalFrames - 1;
       renderFrame(totalFrames - 1, true);
+      setLaunchProgress(1);
+      setSecondsLeft(0);
       setPhase("complete");
       redirectTimerRef.current = window.setTimeout(navigateToDestination, 400);
       return;
     }
 
-    const effectiveFps = framesMeta.fps * LAUNCH_CONFIG.defaultSpeed;
-    const durationMs = ((totalFrames - 1) / effectiveFps) * 1000;
+    const totalMs = LAUNCH_CONFIG.totalLaunchDurationMs;
+    const animationMs = Math.max(1000, totalMs - LAUNCH_CONFIG.finaleHoldMs);
     playStartTimeRef.current = performance.now();
-    soundEngine.playCeremony(durationMs);
+    soundEngine.playCeremony(animationMs);
 
     const tick = (now: number) => {
       const elapsed = now - playStartTimeRef.current;
-      const progress = Math.min(1, elapsed / durationMs);
-      const frameIdx = Math.round(progress * (totalFrames - 1));
+      const animProgress = Math.min(1, elapsed / animationMs);
+      const totalProgress = Math.min(1, elapsed / totalMs);
+      const frameIdx = Math.round(animProgress * (totalFrames - 1));
+      const remainingSec = Math.max(0, Math.ceil((totalMs - elapsed) / 1000));
 
       currentFrameFloatRef.current = frameIdx;
       renderFrame(frameIdx);
+      setLaunchProgress(totalProgress);
+      setSecondsLeft((prev) => (prev !== remainingSec ? remainingSec : prev));
 
-      if (progress < 1) {
+      if (animProgress >= 1 && lastDrawnFrameRef.current !== totalFrames - 1) {
+        currentFrameFloatRef.current = totalFrames - 1;
+        renderFrame(totalFrames - 1, true);
+      }
+
+      if (totalProgress < 1) {
         rafRef.current = requestAnimationFrame(tick);
       } else {
         currentFrameFloatRef.current = totalFrames - 1;
         renderFrame(totalFrames - 1, true);
+        setLaunchProgress(1);
+        setSecondsLeft(0);
         setPhase("complete");
         rafRef.current = null;
-        redirectTimerRef.current = window.setTimeout(navigateToDestination, LAUNCH_CONFIG.finaleHoldMs);
+        navigateToDestination();
       }
     };
 
@@ -398,18 +415,22 @@ export function LaunchExperience() {
   }, [phase, triggerLaunch]);
 
   // Pixel-exact hitbox over the painted "LAUNCH WEBSITE →" pill button
-  const buttonStyle = useMemo<React.CSSProperties>(() => {
+  const buttonMetrics = useMemo(() => {
     const { x, y, width, height } = framesMeta.launchButton;
     const left = drawRect.x + (x / framesMeta.sourceWidth) * drawRect.width;
     const top = drawRect.y + (y / framesMeta.sourceHeight) * drawRect.height;
     const bw = (width / framesMeta.sourceWidth) * drawRect.width;
     const bh = (height / framesMeta.sourceHeight) * drawRect.height;
     return {
-      left: `${left}px`,
-      top: `${top}px`,
-      width: `${bw}px`,
-      height: `${bh}px`,
-      borderRadius: `${bh / 2}px`,
+      style: {
+        left: `${left}px`,
+        top: `${top}px`,
+        width: `${bw}px`,
+        height: `${bh}px`,
+        borderRadius: `${bh / 2}px`,
+      } as React.CSSProperties,
+      fontSize: Math.max(9.5, Math.min(28, bh * 0.31)),
+      barHeight: Math.max(3, Math.min(6, bh * 0.075)),
     };
   }, [drawRect]);
 
@@ -437,7 +458,7 @@ export function LaunchExperience() {
           onMouseEnter={() => setHoveredButton(true)}
           onMouseLeave={() => setHoveredButton(false)}
           aria-label="Launch Website"
-          style={buttonStyle}
+          style={buttonMetrics.style}
           className="group absolute z-20 cursor-pointer transition-transform duration-200 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#f5c451]/80 active:scale-[0.97] before:absolute before:-inset-y-2.5 before:-inset-x-1 before:content-['']"
         >
           <span
@@ -455,14 +476,49 @@ export function LaunchExperience() {
         </button>
       )}
 
-      {/* Keep the painted button directly clickable on the finale frame as well */}
-      {firstFrameReady && phase === "complete" && (
+      {/* Transform the exact same pill button into a live launching seconds timer while animating */}
+      {firstFrameReady && (phase === "playing" || phase === "complete") && (
         <a
           href={LAUNCH_CONFIG.destinationUrl}
-          aria-label="Open Ntravel Website"
-          style={buttonStyle}
-          className="absolute z-20 cursor-pointer rounded-full focus:outline-none focus-visible:ring-4 focus-visible:ring-[#f5c451]/80"
-        />
+          aria-live="polite"
+          aria-label={secondsLeft > 0 ? `Launching in ${secondsLeft} seconds` : "Opening Ntravel website"}
+          style={buttonMetrics.style}
+          className="absolute z-30 flex cursor-pointer items-center justify-center overflow-hidden bg-white shadow-[0_0_30px_rgba(245,196,81,0.55),0_4px_20px_rgba(12,30,66,0.35)] ring-2 ring-[#f5c451]/80 focus:outline-none"
+        >
+          {/* Subtle animated gold/royal-blue fill tracking launch progress */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 bg-gradient-to-r from-[#f5c451]/25 via-[#ffdf85]/35 to-[#f5c451]/20 transition-[width] duration-100 ease-linear"
+            style={{ width: `${launchProgress * 100}%` }}
+          />
+
+          {/* Crisp bottom progress bar inside the pill */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-0 left-0 bg-gradient-to-r from-[#14346d] via-[#2d61a6] to-[#f5c451] transition-[width] duration-100 ease-linear"
+            style={{
+              width: `${launchProgress * 100}%`,
+              height: `${buttonMetrics.barHeight}px`,
+            }}
+          />
+
+          {/* Live countdown typography matching the artwork's crisp navy pill aesthetic */}
+          <span
+            style={{ fontSize: `${buttonMetrics.fontSize}px` }}
+            className="relative z-10 flex items-center gap-[0.35em] whitespace-nowrap font-display font-bold uppercase tracking-[0.06em] text-[#14346d] tabular-nums leading-none"
+          >
+            {secondsLeft > 0 ? (
+              <>
+                <span>Launching in</span>
+                <span className="inline-flex items-center justify-center rounded-full bg-[#14346d] px-[0.45em] py-[0.16em] text-[#f5c451] shadow-sm">
+                  {secondsLeft}s
+                </span>
+              </>
+            ) : (
+              <span>Opening Website…</span>
+            )}
+          </span>
+        </a>
       )}
 
       {/* Subtle preload progress pill only while frames finish buffering */}
