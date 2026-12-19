@@ -332,7 +332,7 @@ export function LaunchExperience() {
     };
   }, []);
 
-  // Play frames 0 -> 191, then redirect straight to https://ntrtravelsnew.vercel.app/
+  // Play frames 0 -> 191, then redirect straight to https://www.ntravel.in/
   const triggerLaunch = useCallback(() => {
     if (phase === "playing") return;
     if (phase === "complete") {
