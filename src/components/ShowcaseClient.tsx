@@ -127,17 +127,11 @@ export function ShowcaseClient() {
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[#102957]/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
           <Link href="/explore" className="flex items-center gap-2.5 group">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-[#14346d] shadow-md transition-transform group-hover:scale-105">
-              <Plane className="h-5 w-5 -rotate-12" />
-            </div>
-            <div className="leading-none">
-              <span className="font-display text-xl font-extrabold tracking-tight text-white">
-                {LAUNCH_CONFIG.brandName}
-              </span>
-              <span className="block text-[10px] font-semibold uppercase tracking-[0.2em] text-[#f5c451]">
-                {LAUNCH_CONFIG.tagline}
-              </span>
-            </div>
+            <img
+              src="/images/ntravel-logo.png"
+              alt={LAUNCH_CONFIG.brandName}
+              className="h-7 w-auto object-contain transition-transform group-hover:scale-105"
+            />
           </Link>
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-white/80">
